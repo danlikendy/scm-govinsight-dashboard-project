@@ -3,6 +3,7 @@
 Парсинг актуальных данных из государственных источников
 """
 
+import math
 import requests
 import pandas as pd
 from bs4 import BeautifulSoup
@@ -151,16 +152,15 @@ class EISConnector:
     def _extract_price(self, item):
         """Извлечение цены из элемента закупки"""
         price_elem = item.find('div', class_='price-block__value')
-        if price_elem:
-            price_text = price_elem.get_text(strip=True)
-            # Очистка и конвертация цены
-            price_text = price_text.replace(' ', '').replace('₽', '').replace(',', '.')
-            try:
-                return float(price_text)
-            except:
-                return 0
-        return 0
-    
+        if price_elem is None:
+            return None
+        raw = "".join(price_elem.get_text().split()).rstrip("₽").replace(",", ".")
+        try:
+            price = float(raw)
+        except ValueError:
+            return None
+        return price if math.isfinite(price) and price >= 0 else None
+
     def _extract_date(self, item):
         """Извлечение даты из элемента закупки"""
         date_elem = item.find('div', class_='data-block__value')
