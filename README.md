@@ -1,6 +1,6 @@
 # SCM Government Insight Dashboard
 
-[Interactive study](https://danlikendy.github.io/scm_govinsight_dashboard_project/) · The SCM dashboard tracks implementations, the installed base and support scenarios.
+[Interactive study](https://danlikendy.github.io/scm-govinsight-dashboard-project/) · The SCM dashboard tracks implementations, the installed base and support scenarios.
 
 The scenario uses hypothetical counts. It is not a market estimate or an evaluation of a policy intervention.
 
