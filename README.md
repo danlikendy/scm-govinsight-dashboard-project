@@ -1,127 +1,47 @@
 # SCM Government Insight Dashboard
 
-[Interactive study](https://danlikendy.github.io/scm-govinsight-dashboard-project/) · The SCM dashboard tracks implementations, the installed base and support scenarios.
+[Interactive study](https://danlikendy.github.io/scm-govinsight-dashboard-project/) · [Scenario model](scenarios.py) · [Tests](tests/test_scenarios.py)
 
-The scenario uses hypothetical counts. It is not a market estimate or an evaluation of a policy intervention.
+How much can a grant change a project’s reported return without changing its operating performance? This Streamlit application separates recipient cash flows, installation counts and external source diagnostics.
 
-Аналитическая платформа для мониторинга внедрений SCM-ПО, доли отечественных решений и эффективности мер господдержки
+**Scope.** All charts and project metrics use deterministic synthetic records. No market shares, realized public benefits or causal policy effects are estimated.
 
-## Цель проекта
+## Worked example
 
-Дать государственным стейкхолдерам, вендорам и интеграторам прозрачную, replicable-аналитику по:
-- Динамике внедрений SCM-ПО
-- Доле отечественных решений в установочной базе  
-- Эффективности мер господдержки через ROI, окупаемость, косвенный макроэффект
+Amounts in millions of RUB. An implementation costs 10 upfront, saves 5 annually and costs 2 annually to operate. A grant covers 20% of the initial cost.
 
-## Архитектура
+| Recipient view | Without grant | With grant |
+|---|---:|---:|
+| Upfront cost | 10 | 8 |
+| Annual net savings | 3 | 3 |
+| Three-year ROI | −10.0% | 12.5% |
+| Simple payback | 3.33 years | 2.67 years |
 
-- **Хранилище**: PostgreSQL + витрины (звёздная схема)
-- **Оркестрация**: Apache Airflow
-- **Визуализация**: Streamlit (MVP) + Power BI (prod)
-- **Качество данных**: Great Expectations
-- **ML/Аналитика**: statsmodels, causalml, linearmodels
-- **Мониторинг**: Prometheus + Grafana
+For net outlay C and annual net savings S, three-year ROI is (3S − C) / C. Simple payback is C / S for positive flows and positive outlay. Full reimbursement leaves ROI undefined. Zero or negative savings cannot repay a positive investment. This scenario assumes constant annual flows without discounting, taxes or terminal value. Payback beyond year three extrapolates that assumption.
 
-## Структура проекта
+Portfolio returns use summed cash flows before division. A subsidy moves part of the cost to the funder. These formulas cannot identify what would have happened without a grant.
 
-```
-/local_app.py   # Основное приложение Streamlit
-/data_sources.py # Коннекторы для парсинга данных
-/requirements.txt # Python зависимости
-/run_app.sh     # Скрипт запуска
-/.streamlit/    # Конфигурация Streamlit
-```
+## Explore the dashboard
 
-## Быстрый старт
+- **Live cohort** filters 288 synthetic projects by launch period, region and industry. The default window covers 2025. Of 78 live systems, 32 are domestic. Portfolio outlay is 996 and annual net savings are 313, giving −5.7% over three years. Pilots and plans are excluded. Inspect or export the selected rows to reproduce the totals.
+- **What if** compares one project with and without support. A second example starts from 100 installed systems. Replacements are capped by existing foreign units. Additions expand the denominator. Both examples are independent of the cohort filters.
+- **Sources** optionally requests the public registry, procurement, statistics and industry portals through [experimental adapters](data_sources.py). A parsed record count does not establish coverage, validity or freshness. Zero can also indicate an unavailable endpoint or parser failure. No external rows enter the simulated indicators. Existing local SQLite files are left untouched.
 
-### 1. Локальный запуск (рекомендуется)
+## Run locally
+
+Tested with Python 3.13. From the repository root:
 
 ```bash
-# Активация виртуального окружения
-source venv/bin/activate
-
-# Запуск приложения
-streamlit run local_app.py --server.port 8501
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install pytest
+python -m pytest -q
+bash run_app.sh
 ```
 
-Или используйте скрипт:
+Open [localhost](http://127.0.0.1:8501). CORS and XSRF protections are enabled. The dashboard runs without external requests to the four portals until you explicitly run diagnostics. No credentials are required.
 
-```bash
-# Запуск через скрипт
-./run_app.sh
-```
+## Evidence needed for policy analysis
 
-**Доступ:** http://localhost:8501
-
-### 2. Доступ к приложению
-
-- **Streamlit Dashboard**: http://localhost:8501
-
-## KPI и метрики
-
-| Метрика | Описание | Формула |
-|---------|----------|---------|
-| **impl_count** | Количество внедрений | `∑1{status∈['go-live','pilot_ok'] ∧ date_go_live∈t}` |
-| **domestic_share** | Доля отечественного ПО (%) | `installs_domestic(t) / installs_all(t) × 100` |
-| **support_coverage** | Охват господдержкой (%) | `impl_with_support(t) / impl_all(t) × 100` |
-| **ROI** | Рентабельность (3/5 лет) | `(∑effects - grant_cost) / grant_cost × 100` |
-| **ISI** | Индекс импортозамещения | `w₁×domestic_share + w₂×local_components + w₃×R&D_share` |
-
-## Источники данных
-
-| Источник | Тип | Частота | Описание |
-|----------|-----|---------|----------|
-| **Реестр ПО** | HTML парсинг | Ежемесячно | Единый реестр российского ПО (Минцифры) |
-| **ЕИС** | CSV загрузка | Ежедневно | Госзакупки 44-ФЗ/223-ФЗ |
-| **ЕМИСС** | JSON API | Ежемесячно | Статистика Росстата |
-| **ГИСП** | Документы | Ежемесячно | Меры промышленной поддержки |
-| **Опросы** | Формы/S3 | По событию | Отчётность компаний |
-
-## Методология оценки эффекта
-
-### Difference-in-Differences (DID)
-- **Treatment**: внедрения с поддержкой
-- **Control**: сопоставимые внедрения без поддержки
-- **Балансировка**: PSM по размеру, отрасли, региону
-
-### Propensity Score Matching (PSM)
-- Матчинг по ковариатам: размер компании, отрасль, выручка, регион
-- Оценка ΔΔ по KPI: lead time, оборот запасов, штрафы, маржинальность
-
-### Synthetic Control Method (SCM)
-- Формирование синтетического "контроля" из не получавших поддержку
-- Верификация устойчивости через placebo-тесты
-
-## Дашборд страницы
-
-1. **Executive Overview** - KPI-карточки, тренды, heatmap по регионам
-2. **Доля отечественного ПО** - разрезы по отрасли, региону, классу SCM
-3. **Эффективность поддержки** - DID-карты, ROI по программам
-4. **Рынок и конкуренция** - доли вендоров, средние чеки, "горячие" сегменты
-5. **Сценарии (What-if)** - ползунки бюджета, пересчёт метрик
-6. **DataOps** - статус DAG'ов, качество данных, алерты
-
-## Разработка
-
-### Установка зависимостей
-
-```bash
-# Python зависимости
-pip install -r requirements.txt
-```
-
-### Запуск в режиме разработки
-
-```bash
-# Streamlit
-streamlit run local_app.py --server.port 8501
-```
-
-## Поддержка
-
-- **Документация**: README.md
-- **Issues**: GitHub Issues
-
----
-
-**Статус**: Production Ready | **Версия**: 1.0.0 | **Последнее обновление**: 2024-01-15
+A policy evaluation would require verified award dates, pre-award characteristics, observed outcomes and a credible comparison group. The current simulator contains no treated-versus-control estimator. See the [published walkthrough](https://danlikendy.github.io/scm-govinsight-dashboard-project/) for the distinction between project economics and policy impact.
