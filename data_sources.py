@@ -1,20 +1,26 @@
-"""
-Реальные источники данных для SCM Dashboard
-Парсинг актуальных данных из государственных источников
-"""
+"""Experimental public source adapters, isolated from dashboard metrics."""
 
 import math
 import requests
-import pandas as pd
 from bs4 import BeautifulSoup
-import json
-from datetime import datetime, timedelta
 import time
 import logging
 
 # Настройка логирования
-logging.basicConfig(level=logging.INFO)
+
 logger = logging.getLogger(__name__)
+
+def parse_rubles(element):
+    """Preserve explicit zero and reject absent, ambiguous or invalid amounts."""
+    import re
+    if element is None:
+        return None
+    raw = " ".join(element.get_text().split())
+    if not re.fullmatch(r"(?:[0-9]+|[0-9]{1,3}(?: [0-9]{3})+)(?:[.,][0-9]{1,2})?(?: ?₽)?", raw):
+        return None
+    price = float(raw.replace(" ", "").removesuffix("₽").replace(",", "."))
+    return price if math.isfinite(price) else None
+
 
 class ReestrPOConnector:
     """Коннектор для Реестра российского ПО (Минцифры)"""
@@ -152,14 +158,7 @@ class EISConnector:
     def _extract_price(self, item):
         """Извлечение цены из элемента закупки"""
         price_elem = item.find('div', class_='price-block__value')
-        if price_elem is None:
-            return None
-        raw = "".join(price_elem.get_text().split()).rstrip("₽").replace(",", ".")
-        try:
-            price = float(raw)
-        except ValueError:
-            return None
-        return price if math.isfinite(price) and price >= 0 else None
+        return parse_rubles(price_elem)
 
     def _extract_date(self, item):
         """Извлечение даты из элемента закупки"""
@@ -280,16 +279,8 @@ class GISPConnector:
     def _extract_amount(self, card):
         """Извлечение суммы поддержки"""
         amount_elem = card.find('div', class_='measure-amount')
-        if amount_elem:
-            amount_text = amount_elem.get_text(strip=True)
-            # Очистка и конвертация суммы
-            amount_text = amount_text.replace(' ', '').replace('₽', '').replace(',', '.')
-            try:
-                return float(amount_text)
-            except:
-                return 0
-        return 0
-    
+        return parse_rubles(amount_elem)
+
     def _extract_deadline(self, card):
         """Извлечение срока подачи заявок"""
         deadline_elem = card.find('div', class_='measure-deadline')
